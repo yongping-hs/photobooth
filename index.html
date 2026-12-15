@@ -528,6 +528,32 @@ const L={
    }
    cutLine('rgba(43,35,32,.35)');
  }},
+ korea:{name:'韓國交流',sub:'2026 姊妹校',n:4,cap:'함께라서 행복해 ♡',two:true,draw(){
+   const INK='#2b2545',PUR='#6b4fc4',PNK='#c23f6b';
+   ctx.fillStyle='#f7f3fc';ctx.fillRect(0,0,W,H);
+   ctx.strokeStyle='#e6dcf5';ctx.lineWidth=2;
+   for(let x=20;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke()}
+   for(let y=20;y<H;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}
+   for(let k=0;k<2;k++){const ox=k*HALF;
+     rrect(ox+50,34,186,40,20);ctx.fillStyle=INK;ctx.fill();
+     text('SISTER SCHOOL',ox+143,62,'700 19px '+TC,'#f7f3fc');
+     text('TW ⇄ KR',ox+550,62,'700 20px '+TC,PUR,'right');
+     text('2026 韓國學術專題交流',ox+50,124,fitFont('2026 韓國學術專題交流',500,44,s=>`900 ${s}px ${TC}`),INK,'left');
+     const cs=[];for(let i=0;i<4;i++)cs.push({i,x:ox+50,y:160+i*352,w:500,h:316});
+     cs.forEach(c=>framed(c.i,'round',c.x,c.y,c.w,c.h,10,'#fff'));
+     const tapes=['rgba(242,167,195,.85)','rgba(205,189,242,.9)'];
+     cs.forEach(c=>{if(c.i%2)return;ctx.save();ctx.translate(c.i?c.x+c.w-70:c.x+70,c.y-4);ctx.rotate(c.i?.12:-.12);
+       ctx.fillStyle=tapes[c.i/2];ctx.fillRect(-62,-16,124,32);ctx.restore()});
+     heartAt(ox+532,cs[1].y+cs[1].h-10,44,'#f2a7c3');
+     sparkle(ox+30,cs[3].y+40,24,'#b9a4ee');sparkle(ox+572,cs[2].y+50,20,'#f2a7c3');
+     rrect(ox+60,1594,480,104,52);ctx.fillStyle='#fff';ctx.fill();
+     ctx.lineWidth=3;ctx.strokeStyle='#e6dcf5';ctx.stroke();
+     text($('caption').value,ox+300,1664,fitFont($('caption').value,430,62,s=>`700 ${s}px Gaegu, ${TC}`),PNK);
+     text('永平 × 華明 · '+dateStr(),ox+300,1742,'26px '+TC,PUR);
+     heartAt(ox+92,1600,30,'#f2a7c3');
+   }
+   cutLine('#6b4fc455');
+ }},
  xmas:{name:'聖誕節',sub:'限定版',n:4,cap:'Merry Christmas',two:true,draw(){
    ctx.fillStyle='#a8122a';ctx.fillRect(0,0,W,H);
    seed=11;ctx.fillStyle='rgba(255,255,255,.85)';
@@ -1002,9 +1028,9 @@ function holly(x,y){
 
 /* ---------- 版型選單 ---------- */
 // 系統裡有的版型（管理模式都看得到）；開始畫面要給客人選哪幾款，在管理模式上方「開始畫面樣式」勾選
-const KEEP=['xmas','brass','aura','y2k','mono','comic','twjp','sakutung'];
-const SHOW_DEFAULT=['xmas','brass','aura','y2k'];
-const shown=()=>{let a;try{a=JSON.parse(localStorage.getItem('pbShow'))}catch(e){}a=(Array.isArray(a)?a:SHOW_DEFAULT).filter(k=>KEEP.includes(k));return a.length?a:SHOW_DEFAULT};
+const KEEP=['korea','xmas','brass','aura','y2k','mono','comic','twjp','sakutung'];
+const SHOW_DEFAULT=['korea','xmas','aura','y2k'];
+const shown=()=>{let a;try{a=JSON.parse(localStorage.getItem('pbShow2'))}catch(e){}a=(Array.isArray(a)?a:SHOW_DEFAULT).filter(k=>KEEP.includes(k));return a.length?a:SHOW_DEFAULT};
 for(const k of Object.keys(L))if(!KEEP.includes(k))delete L[k];
 if(KEEP.length<2)$('layouts').style.display='none';
 if(!KEEP.some(k=>['strip','grid'].includes(k)))$('frame').closest('label').style.display='none';
@@ -1018,7 +1044,7 @@ function pick(k){
   render();fitStage();retakeBtns();
 }
 const render=()=>{gifCache=null;framesCache=null;L[cur].draw()};
-const ASPECT={strip:540/390,grid:538/730,film:460/396,xmas:508/372};
+const ASPECT={strip:540/390,grid:538/730,film:460/396,xmas:508/372,korea:500/316};
 const ar=()=>ASPECT[cur]||500/360;
 function fitStage(){
   const st=$('stage'),wrap=$('stageWrap'),a=ar();
@@ -1159,7 +1185,7 @@ $('printOn').onchange=()=>{store.set('pbPrintOn',printOn()?'1':'0');applyPrint()
 $('introOn').onchange=()=>store.set('pbIntro',$('introOn').checked?'1':'0');
 applyPrint();applyRetake();
 $('showTpls').insertAdjacentHTML('beforeend',KEEP.filter(k=>L[k]).map(k=>`<label><input type="checkbox" value="${k}"${shown().includes(k)?' checked':''}> ${L[k].name}${L[k].name==='聖誕節'?(k==='brass'?'（管樂）':'（紅）'):''}</label>`).join(' '));
-$('showTpls').onchange=()=>{const a=[...$('showTpls').querySelectorAll('input:checked')].map(i=>i.value);store.set('pbShow',JSON.stringify(a))};
+$('showTpls').onchange=()=>{const a=[...$('showTpls').querySelectorAll('input:checked')].map(i=>i.value);store.set('pbShow2',JSON.stringify(a))};
 let retakesLeft=Infinity,introDone=null;
 function showIntro(){
   const m=retakeMax();
