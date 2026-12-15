@@ -1070,7 +1070,9 @@ async function fillCams(id,now){
 async function startCam(id){
   if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
   const res={width:{ideal:1920},height:{ideal:1080}};
-  const vid=id==='front'?{facingMode:'user',...res}:id==='back'?{facingMode:{ideal:'environment'},...res}:id?{deviceId:{exact:id},...res}:res;
+  // 手機鏡頭只指定寬度、不指定高度：直拿手機時 iPhone 若被要求 16:9，會在畫面左右補黑邊
+  const phone={width:{ideal:1920}};
+  const vid=id==='front'?{facingMode:'user',...phone}:id==='back'?{facingMode:{ideal:'environment'},...phone}:id?{deviceId:{exact:id},...res}:res;
   try{
     stream=await navigator.mediaDevices.getUserMedia({video:vid,audio:false});
   }catch(e){
@@ -1181,7 +1183,7 @@ const retakeMax=()=>{const n=+$('retakeMax').value;return n>=99?Infinity:n};
 let selfMode=false;
 const printOn=()=>!selfMode&&$('printOn').checked;
 function applyPrint(){const on=printOn();$('print').style.display=on?'':'none';$('resPrint').style.display=on?'':'none';
-  const st=document.querySelector('.wSteps li:nth-child(3)');if(st)st.style.display=on?'':'none'}
+  const st=document.querySelectorAll('.wSteps li');if(st[2]){st[2].style.display=on?'':'none';st[3].querySelector('b').textContent=on?'4':'3'}}
 function applyRetake(){$('resAgain').style.display=retakeMax()===Infinity?'':'none'}
 $('retakeMax').onchange=()=>{store.set('pbRetakeMax',$('retakeMax').value);applyRetake()};
 $('printOn').onchange=()=>{store.set('pbPrintOn',printOn()?'1':'0');applyPrint()};
