@@ -116,6 +116,7 @@ body.selfMode #adminBtn,body.selfMode header{display:none!important}
 #resQrWrap{background:#fff;color:#222;border-radius:18px;padding:18px;text-align:center;box-shadow:0 10px 28px rgba(90,60,30,.14)}
 #resQr{display:flex;justify-content:center;min-height:0}#resQr:empty{display:none}
 #resQrMsg{font-size:16px;margin-top:8px;color:#555}
+#resQr{cursor:pointer}#resQrLink{display:none;margin:8px auto 0;max-width:280px;font-size:12px;line-height:1.4;color:#3b6fd8;word-break:break-all;text-decoration:underline}
 .resSide button{font:inherit;font-size:20px;font-weight:800;padding:16px;border-radius:14px;border:0;cursor:pointer}
 #resPrint{background:var(--mint);color:#102}#resAgain{background:#fff;color:#3a2a2a;box-shadow:inset 0 0 0 2px #e6d8c6}#resDone{background:var(--pink);color:#1b1420}
 @media(max-width:860px){#resScr{flex-direction:column}#resAnim{height:60vh}}
@@ -199,7 +200,7 @@ body.selfMode #adminBtn,body.selfMode header{display:none!important}
   <p class="startHint">點一下樣式就開始拍照</p><button id="adminBtn">⚙️ 管理模式</button></div>
 <div id="resScr"><canvas id="resAnim" width="600" height="888"></canvas>
   <div class="resSide"><h2>完成啦！🎉</h2>
-    <div id="resQrWrap"><div id="resQr"></div><div id="resQrMsg">準備中…</div></div>
+    <div id="resQrWrap"><div id="resQr" title="點一下開啟雲端資料夾"></div><a id="resQrLink" target="_blank" rel="noopener"></a><div id="resQrMsg">準備中…</div></div>
     <button id="resPrint">🖨️ 列印（P）</button><button id="resAgain">🔄 全部重拍（R）</button><button id="resDone">✅ 完成，換下一組（空白鍵）</button></div></div>
 <div id="upBadge"></div>
 <div id="printArea"><img id="printImg" alt=""></div>
@@ -1321,6 +1322,8 @@ async function post(c,body){
 function showQR(url){
   if(typeof QRCode==='undefined')throw new Error('QR Code 元件沒載入，請確認電腦有連網');
   $('resQr').innerHTML='';new QRCode($('resQr'),{text:url,width:260,height:260,correctLevel:QRCode.CorrectLevel.M});
+  $('resQr').onclick=()=>window.open(url,'_blank','noopener');
+  $('resQrLink').href=url;$('resQrLink').textContent=url;$('resQrLink').style.display='block';
   $('qr').innerHTML='';new QRCode($('qr'),{text:url,width:240,height:240,correctLevel:QRCode.CorrectLevel.M});
   if(!$('resScr').classList.contains('show'))$('qrBox').style.display='block';
 }
@@ -1415,11 +1418,12 @@ function playFrames(fr){
   let i=0;const step=()=>{g.drawImage(fr.frames[i],0,0,c.width,c.height);const d=fr.delays[i];i=(i+1)%fr.frames.length;animTimer=setTimeout(step,d)};step();
 }
 async function showResult(){
-  document.body.classList.remove('shooting');fitStage();
-  try{await vidStop()}catch(e){}
-  $('resQr').innerHTML='';$('resQrMsg').textContent='製作動畫中…';
+  // 先蓋上成果畫面，再收起拍照畫面，中間才不會閃出管理介面
+  $('resQr').innerHTML='';$('resQrLink').style.display='none';$('resQrMsg').textContent='製作動畫中…';
   $('resAnim').getContext('2d').drawImage(cv,0,0,600,888);
   $('resScr').classList.add('show');
+  document.body.classList.remove('shooting');fitStage();
+  try{await vidStop()}catch(e){}
   let fr=null;try{fr=await makeFrames(p=>$('resQrMsg').textContent=`製作動畫中… ${p}%`)}catch(e){}
   playFrames(fr);
   const c=cfg();
