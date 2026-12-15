@@ -109,6 +109,7 @@ body.shooting{background:var(--deco,none),linear-gradient(160deg,#fdf8f1,#f3e9da
 #startScr{justify-content:safe center}#tplList{gap:clamp(12px,2vw,28px)}
 .tpl small{display:block;margin:10px auto 0;width:34px;height:34px;line-height:34px;border-radius:50%;background:#f3e9da;color:#8a7766;font-size:17px;font-weight:700}
 .startHint{font-size:18px;color:#8a7766;margin:0}
+body.selfMode #adminBtn,body.selfMode header{display:none!important}
 #adminBtn{position:absolute;right:16px;bottom:14px;font:inherit;font-size:13px;background:none;border:0;color:#0006;cursor:pointer}
 #resAnim{height:min(86vh,820px);width:auto;border-radius:10px;box-shadow:0 14px 40px rgba(90,60,30,.25);background:#fff}
 .resSide{display:flex;flex-direction:column;gap:14px;align-items:stretch;width:min(360px,90vw)}
@@ -1176,7 +1177,8 @@ let reviewDone=null;
 const store={get(k,d){try{const v=localStorage.getItem(k);return v===null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 $('retakeMax').value=store.get('pbRetakeMax','3');$('printOn').checked=store.get('pbPrintOn','1')==='1';$('introOn').checked=store.get('pbIntro','1')==='1';
 const retakeMax=()=>{const n=+$('retakeMax').value;return n>=99?Infinity:n};
-const printOn=()=>$('printOn').checked;
+let selfMode=false;
+const printOn=()=>!selfMode&&$('printOn').checked;
 function applyPrint(){const on=printOn();$('print').style.display=on?'':'none';$('resPrint').style.display=on?'':'none';
   const st=document.querySelector('.wSteps li:nth-child(3)');if(st)st.style.display=on?'':'none'}
 function applyRetake(){$('resAgain').style.display=retakeMax()===Infinity?'':'none'}
@@ -1441,31 +1443,35 @@ $('welcomeScr').onclick=()=>{clearInterval(deckTimer);$('welcomeScr').classList.
 function finishResult(){clearTimeout(animTimer);$('resScr').classList.remove('show');showWelcome()}
 function reshoot(){clearTimeout(animTimer);$('resScr').classList.remove('show');document.body.classList.add('shooting');fitStage();requestAnimationFrame(()=>{fitStage();shoot()})}
 $('resPrint').onclick=doPrint;$('resAgain').onclick=reshoot;$('resDone').onclick=finishResult;
-$('adminBtn').onclick=()=>{guest=false;$('startScr').classList.remove('show');$('welcomeScr').classList.remove('show')};
+$('adminBtn').onclick=()=>{if(selfMode)return;guest=false;$('startScr').classList.remove('show');$('welcomeScr').classList.remove('show')};
 $('guestBtn').onclick=()=>{if(!busy)showWelcome()};
 const fontsReady=Promise.all(['italic 600 40px "Cormorant Garamond"','400 40px "Rubik Bubbles"','400 40px Anton','700 40px "Mountains of Christmas"','700 40px "Noto Sans TC"'].map(f=>document.fonts.load(f).catch(()=>{}))).then(()=>document.fonts.ready);
 fontsReady.then(render);
 startCam(camSaved.get());fitStage();
 /* ---------- 登入碼：雲端網址與密碼用登入碼加密，輸入正確才解開 ---------- */
 const CLOUD_ENC={"s":"TuYhUCpxrmhDhGvcNoWlpw==","i":"4rHf5pslqh90ANyx","c":"VBjfHuP5Cfz2D5UnLtizun29NyTKT717p15htuVbEsEFV7SaMLJIvYMIk2dAB4dV4t2JU9Xzk7s8sDYXvLXcSmyTRIE3ol9fwcUaGa/p+ET+g1sND6yb5Fp1HN8lt5zNDjVYvfFMG+oIhPALPxz8nikX/8Bkhpbk8nurF3yooCHLSipxexEzzq0qmZgM3WIUSBDMqgQIxj0hqie00g=="};
+// 自拍模式（登入碼 yp2026）：只能拍、不能印、不能進管理模式，用前鏡頭自拍
+const CLOUD_ENC_SELF={"s":"cMXQaPO8Wfmg7O97VSiBwA==","i":"rl/S7gFYdE91fVWk","c":"yUCyLoho6YI8EtGG6TyVI3aW4HA0R7QjhKm4fQxSx1iCGs/qnJfLBNXfcoeKUWTfk2IHLVD42gQ3WHXXin1FJgNNkU1k/fdcZMSR7+OG+IT6q5PvV9FpG7/W8d2+9RrBYqFLn0g3FgTci0HeQWSFnMiCTxMSnp/NbRjC6fenocfpgJxoNxS0tgCTshgyeakYstXmORovYiGsvft8dg=="};
 const b64=t=>Uint8Array.from(atob(t),ch=>ch.charCodeAt(0));
-async function unlock(code){
+async function unlock(code,E){E=E||CLOUD_ENC;
   const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(code),'PBKDF2',false,['deriveKey']);
-  const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(CLOUD_ENC.s),iterations:150000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
-  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(CLOUD_ENC.i)},key,b64(CLOUD_ENC.c));
+  const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(E.s),iterations:150000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(E.i)},key,b64(E.c));
   return JSON.parse(new TextDecoder().decode(plain));
 }
-function enterApp(){$('loginScr').classList.add('hide');fontsReady.then(()=>{deckBuilt=false;showWelcome()})}
+function enterApp(){$('loginScr').classList.add('hide');
+  if(selfMode){document.body.classList.add('selfMode');applyPrint();startCam('front')}fontsReady.then(()=>{deckBuilt=false;showWelcome()})}
 $('loginForm').onsubmit=async e=>{
   e.preventDefault();const code=$('loginCode').value.trim();if(!code)return;
   $('loginErr').textContent='確認中…';
-  try{const c=await unlock(code);const old=cfg();
+  try{let c;try{c=await unlock(code);selfMode=false}catch(x){c=await unlock(code,CLOUD_ENC_SELF);selfMode=true}
+    const old=cfg();
     try{localStorage.setItem('pbCloud',JSON.stringify({url:c.url,key:c.key,auto:old.auto!==false}))}catch(x){}
-    try{sessionStorage.setItem('pbIn','1')}catch(x){}
+    try{sessionStorage.setItem('pbIn',selfMode?'self':'1')}catch(x){}
     $('loginErr').textContent='';$('loginCode').value='';enterApp();
   }catch(x){$('loginErr').textContent='登入碼不對，請再試一次';$('loginCode').select()}
 };
-let inNow=false;try{inNow=sessionStorage.getItem('pbIn')==='1'}catch(x){}
+let inNow=false;try{const v=sessionStorage.getItem('pbIn');inNow=v==='1'||v==='self';selfMode=v==='self'}catch(x){}
 if(inNow)enterApp();else setTimeout(()=>$('loginCode').focus(),100);
 }
 </script>
