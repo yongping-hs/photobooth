@@ -110,6 +110,7 @@ body.shooting{background:var(--deco,none),linear-gradient(160deg,#fdf8f1,#f3e9da
 .tpl small{display:block;margin:10px auto 0;width:34px;height:34px;line-height:34px;border-radius:50%;background:#f3e9da;color:#8a7766;font-size:17px;font-weight:700}
 .startHint{font-size:18px;color:#8a7766;margin:0}
 body.selfMode #adminBtn,body.selfMode header{display:none!important}
+#ticketEnd{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;text-align:center;background:#f6efe6;color:#3a2a2a;padding:24px}#ticketEnd.show{display:flex}#ticketEnd h2{font-size:32px;margin:8px 0}#ticketEnd p{font-size:19px;line-height:1.7;color:#6b5a4c}
 #adminBtn{position:absolute;right:16px;bottom:14px;font:inherit;font-size:13px;background:none;border:0;color:#0006;cursor:pointer}
 #resAnim{height:min(86vh,820px);width:auto;border-radius:10px;box-shadow:0 14px 40px rgba(90,60,30,.25);background:#fff}
 .resSide{display:flex;flex-direction:column;gap:14px;align-items:stretch;width:min(360px,90vw)}
@@ -145,6 +146,7 @@ body.selfMode #adminBtn,body.selfMode header{display:none!important}
   <label>重拍次數 <select id="retakeMax"><option value="0">不能重拍</option><option value="1">1 次</option><option value="2">2 次</option><option value="3" selected>3 次</option><option value="5">5 次</option><option value="99">不限</option></select></label>
   <label><input type="checkbox" id="printOn" checked> 列印按鈕</label>
   <label><input type="checkbox" id="introOn" checked> 拍前說明</label>
+  <button id="tkMake" style="background:#fff2;color:#fff">🎟️ 產生票券</button>
   <span id="showTpls">開始畫面樣式：</span>
 </header>
 <main>
@@ -182,6 +184,7 @@ body.selfMode #adminBtn,body.selfMode header{display:none!important}
   <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="cfgAuto" checked style="width:auto"> 拍完自動上傳</label>
   <div class="row"><button id="cfgCancel">取消</button><button id="cfgSave">儲存</button></div>
 </dialog>
+<div id="ticketEnd"><div><div style="font-size:64px">🎉</div><h2>謝謝光臨！</h2><p>這張票券已經用完了<br>記得掃 QR Code 把照片帶走</p></div></div>
 <div id="loginScr"><h2>🔒 請輸入登入碼</h2>
   <form id="loginForm" autocomplete="off"><input id="loginCode" type="password" inputmode="text" placeholder="登入碼" aria-label="登入碼" autofocus><button id="loginGo" type="submit">進入</button></form>
   <p id="loginErr"></p></div>
@@ -1296,7 +1299,10 @@ document.addEventListener('keydown',e=>{
   if(e.key==='p'||e.key==='P')doPrint();
 });
 /* ---------- 雲端上傳 + QR ---------- */
-const cfg=()=>{try{return JSON.parse(localStorage.getItem('pbCloud'))||{auto:true}}catch(e){return{auto:true}}};
+// 票券模式：只知道雲端網址、不知道密碼，靠票券碼上傳（雲端程式會檢查票券、用過就作廢）
+const CLOUD_PUBLIC_URL='https://script.google.com/macros/s/AKfycbzD8Cuc6mGJ4SmNcFLZ2ftbOwdF91xb25YV0PJUC-Rh4OQOGyI7gLRg_Cn7IGNUXD_ZAA/exec';
+let ticket=null,ticketUsed=false;
+const cfg=()=>{if(ticket)return{url:CLOUD_PUBLIC_URL,key:'',ticket,auto:true};try{return JSON.parse(localStorage.getItem('pbCloud'))||{auto:true}}catch(e){return{auto:true}}};
 /* 桌面捷徑可用 #setup=... 帶入雲端設定（只接受 Google Apps Script 網址），套用後立刻從網址列移除 */
 try{const m=location.hash.match(/^#setup=([A-Za-z0-9_-]+)$/);
   if(m){const j=JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g,'+').replace(/_/g,'/')))));
@@ -1318,7 +1324,7 @@ async function pump(){
 function upStatus(){const el=$('upBadge');el.textContent=upPending?`☁️ 背景上傳中…（剩 ${upPending} 個檔案）`:'';el.style.display=upPending?'block':'none'}
 addEventListener('beforeunload',e=>{if(upPending){e.preventDefault();e.returnValue=''}});
 async function post(c,body){
-  const r=await fetch(c.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({key:c.key||''},body))});
+  const r=await fetch(c.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({key:c.key||''},c.ticket?{ticket:c.ticket}:{},body))});
   return r.json();
 }
 function showQR(url){
@@ -1339,10 +1345,13 @@ async function upload(){
   let fr=null;try{fr=await makeFrames()}catch(e){}
   const wantGif=$('gifOn').checked&&fr,vid=lastVideo;
   say('建立雲端資料夾…');
+  if(ticket)ticketUsed=true;
   let dir;
   try{dir=await post(c,{action:'mkdir',folder:'拍貼-'+stamp})}catch(e){say('上傳失敗：'+e.message+'（檢查網路）');return}
+  if(ticket&&!(dir&&dir.ok))ticketUsed=false;
   if(!dir||!dir.ok||!dir.id){
     if(dir&&dir.error==='密碼不對'){say('上傳失敗：密碼不對');return}
+    if(ticket){say('上傳失敗：'+(dir&&dir.error||'票券無法使用'));return}
     // 舊版雲端程式：照片＋GIF 一次送出（沒有影片）
     try{
       const files=[{name:'拍貼-'+stamp+'.jpg',mime:'image/jpeg',data:jpg}];
@@ -1446,7 +1455,8 @@ function cycleDecks(){
 }
 function showWelcome(){clearTimeout(animTimer);buildDecks();cycleDecks();guest=true;$('resScr').classList.remove('show');$('startScr').classList.remove('show');document.body.classList.remove('shooting');$('welcomeScr').classList.add('show')}
 $('welcomeScr').onclick=()=>{clearInterval(deckTimer);$('welcomeScr').classList.remove('show');showStart()};
-function finishResult(){clearTimeout(animTimer);$('resScr').classList.remove('show');showWelcome()}
+function finishResult(){clearTimeout(animTimer);if(ticket&&ticketUsed){showTicketEnd();return}$('resScr').classList.remove('show');showWelcome()}
+function showTicketEnd(){$('resScr').classList.remove('show');$('welcomeScr').classList.remove('show');$('startScr').classList.remove('show');document.body.classList.remove('shooting');$('ticketEnd').classList.add('show');try{sessionStorage.removeItem('pbIn');sessionStorage.removeItem('pbTicket')}catch(e){}}
 function reshoot(){clearTimeout(animTimer);$('resScr').classList.remove('show');document.body.classList.add('shooting');fitStage();requestAnimationFrame(()=>{fitStage();shoot()})}
 $('resPrint').onclick=doPrint;$('resAgain').onclick=reshoot;$('resDone').onclick=finishResult;
 $('adminBtn').onclick=()=>{if(selfMode)return;guest=false;$('startScr').classList.remove('show');$('welcomeScr').classList.remove('show')};
@@ -1454,6 +1464,27 @@ $('guestBtn').onclick=()=>{if(!busy)showWelcome()};
 const fontsReady=Promise.all(['italic 600 40px "Cormorant Garamond"','400 40px "Rubik Bubbles"','400 40px Anton','700 40px "Mountains of Christmas"','700 40px "Noto Sans TC"'].map(f=>document.fonts.load(f).catch(()=>{}))).then(()=>document.fonts.ready);
 fontsReady.then(render);
 startCam(camSaved.get());fitStage();
+/* ---------- 票券：YP-XXXXX，一張只能拍一組 ---------- */
+function normTicket(t){t=String(t).toUpperCase().replace(/\s+/g,'');if(/^YP-?[A-Z0-9]{5}$/.test(t))return 'YP-'+t.slice(-5);return null}
+$('tkMake').onclick=async()=>{
+  const c=cfg();if(!c.url||!c.key){alert('要先用 xmas2026 登入，才能產生票券');return}
+  const n=parseInt(prompt('要產生幾張票券？（1–200）','30'),10);if(!(n>=1&&n<=200))return;
+  const w=window.open('','_blank');if(!w){alert('瀏覽器擋住了新視窗，請允許這個網站開啟彈出式視窗');return}
+  w.document.write('<p style="font:20px sans-serif;padding:30px">產生票券中…</p>');
+  let j;try{j=await post(c,{action:'tickets_make',n})}catch(e){w.document.body.innerHTML='<p style="font:20px sans-serif;padding:30px">連不上雲端：'+e.message+'</p>';return}
+  if(!j.ok){w.document.body.innerHTML='<p style="font:20px sans-serif;padding:30px">產生失敗：'+(j.error||'')+(j.error&&j.error.includes('不支援')?'':'<br>（如果雲端程式還沒更新到第 5 版，請先更新）')+'</p>';return}
+  const base=location.origin+location.pathname,box=document.createElement('div');box.style.cssText='position:fixed;left:-9999px';document.body.appendChild(box);
+  const cards=j.codes.map(code=>{box.innerHTML='';new QRCode(box,{text:base+'?t='+code,width:220,height:220,correctLevel:QRCode.CorrectLevel.M});
+    const cv=box.querySelector('canvas');return `<div class="card"><div class="t">YONGPING PHOTO BOOTH</div><img src="${cv.toDataURL()}"><div class="c">${code}</div><div class="s">拍貼券・限拍一組<br>手機掃描 QR Code，或到拍貼機輸入代碼</div></div>`}).join('');
+  box.remove();
+  w.document.open();w.document.write(`<!doctype html><meta charset="utf-8"><title>拍貼票券 ${j.codes.length} 張</title><style>
+body{margin:0;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;color:#2b2320}.bar{padding:14px 20px;background:#f6efe6;font-size:15px}.bar button{font:inherit;padding:8px 16px;margin-right:10px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:0;padding:8mm}.card{border:1px dashed #bbb;padding:5mm;text-align:center;break-inside:avoid}
+.card img{width:34mm;height:34mm}.t{font-weight:800;letter-spacing:.12em;font-size:11px;margin-bottom:2mm}.c{font:700 22px/1.2 Menlo,monospace;letter-spacing:.08em;margin-top:2mm}.s{font-size:10px;color:#666;margin-top:1mm;line-height:1.4}
+@media print{.bar{display:none}.grid{padding:0}@page{size:A4;margin:10mm}}</style>
+<div class="bar"><button onclick="print()">🖨️ 列印票券</button>共 ${j.codes.length} 張${j.sheetUrl?`・<a href="${j.sheetUrl}" target="_blank">打開票券清單（Google 試算表）</a>`:''}</div><div class="grid">${cards}</div>`);w.document.close();
+  if(j.sheetUrl)store.set('pbTicketSheet',j.sheetUrl);
+};
 /* ---------- 登入碼：雲端網址與密碼用登入碼加密，輸入正確才解開 ---------- */
 const CLOUD_ENC={"s":"TuYhUCpxrmhDhGvcNoWlpw==","i":"4rHf5pslqh90ANyx","c":"VBjfHuP5Cfz2D5UnLtizun29NyTKT717p15htuVbEsEFV7SaMLJIvYMIk2dAB4dV4t2JU9Xzk7s8sDYXvLXcSmyTRIE3ol9fwcUaGa/p+ET+g1sND6yb5Fp1HN8lt5zNDjVYvfFMG+oIhPALPxz8nikX/8Bkhpbk8nurF3yooCHLSipxexEzzq0qmZgM3WIUSBDMqgQIxj0hqie00g=="};
 // 自拍模式（登入碼 yp2026）：只能拍、不能印、不能進管理模式，用前鏡頭自拍
@@ -1470,6 +1501,15 @@ function enterApp(){$('loginScr').classList.add('hide');
 $('loginForm').onsubmit=async e=>{
   e.preventDefault();const code=$('loginCode').value.trim();if(!code)return;
   $('loginErr').textContent='確認中…';
+  const tk=normTicket(code);
+  if(tk){ // 票券碼
+    try{const j=await (await fetch(CLOUD_PUBLIC_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'ticket_check',ticket:tk})})).json();
+      if(j.ok&&j.status==='未使用'){ticket=tk;selfMode=true;try{sessionStorage.setItem('pbIn','ticket');sessionStorage.setItem('pbTicket',tk)}catch(x){}
+        $('loginErr').textContent='';$('loginCode').value='';enterApp();return}
+      $('loginErr').textContent=j.status==='已使用'?'這張票券已經用過了':j.error==='密碼不對'?'票券功能還沒開通（雲端程式要更新）':'票券碼不對，請再確認一次';
+    }catch(x){$('loginErr').textContent='連不上網路，請再試一次'}
+    $('loginCode').select();return;
+  }
   try{let c;try{c=await unlock(code);selfMode=false}catch(x){c=await unlock(code,CLOUD_ENC_SELF);selfMode=true}
     const old=cfg();
     try{localStorage.setItem('pbCloud',JSON.stringify({url:c.url,key:c.key,auto:old.auto!==false}))}catch(x){}
@@ -1477,8 +1517,12 @@ $('loginForm').onsubmit=async e=>{
     $('loginErr').textContent='';$('loginCode').value='';enterApp();
   }catch(x){$('loginErr').textContent='登入碼不對，請再試一次';$('loginCode').select()}
 };
-let inNow=false;try{const v=sessionStorage.getItem('pbIn');inNow=v==='1'||v==='self';selfMode=v==='self'}catch(x){}
-if(inNow)enterApp();else setTimeout(()=>$('loginCode').focus(),100);
+let inNow=false;try{const v=sessionStorage.getItem('pbIn');inNow=v==='1'||v==='self'||v==='ticket';selfMode=v==='self'||v==='ticket';if(v==='ticket')ticket=sessionStorage.getItem('pbTicket')}catch(x){}
+const tParam=new URLSearchParams(location.search).get('t');
+if(tParam){history.replaceState(null,'',location.pathname)}
+if(inNow&&!(tParam&&!ticket))enterApp();
+else if(tParam){$('loginCode').value=tParam;$('loginForm').requestSubmit()}
+else setTimeout(()=>$('loginCode').focus(),100);
 }
 </script>
 </body>
