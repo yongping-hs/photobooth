@@ -111,6 +111,7 @@ body.shooting{background:var(--deco,none),linear-gradient(160deg,#fdf8f1,#f3e9da
 .startHint{font-size:18px;color:#8a7766;margin:0}
 body.selfMode #adminBtn,body.selfMode header{display:none!important}
 #ticketEnd{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;text-align:center;background:#f6efe6;color:#3a2a2a;padding:24px}#ticketEnd.show{display:flex}#ticketEnd h2{font-size:32px;margin:8px 0}#ticketEnd p{font-size:19px;line-height:1.7;color:#6b5a4c}
+#upBox{margin:8px 0}#upBox button{width:100%}#adjBox{margin-top:8px;font-size:14px}.adjRow{display:flex;align-items:center;gap:8px;margin:6px 0}.adjRow input[type=range]{flex:1}.adjRow button{width:auto!important;padding:6px 10px}
 #adminBtn{position:absolute;right:16px;bottom:14px;font:inherit;font-size:13px;background:none;border:0;color:#0006;cursor:pointer}
 #resAnim{height:min(86vh,820px);width:auto;border-radius:10px;box-shadow:0 14px 40px rgba(90,60,30,.25);background:#fff}
 .resSide{display:flex;flex-direction:column;gap:14px;align-items:stretch;width:min(360px,90vw)}
@@ -166,6 +167,15 @@ body.selfMode #adminBtn,body.selfMode header{display:none!important}
   <aside>
     <div id="layouts"></div>
     <div id="retakes"></div>
+    <div id="upBox"><button id="upPhotos" style="background:#fff2;color:#fff">📁 上傳照片（不用現場拍）</button><input type="file" id="upFile" accept="image/*" multiple hidden>
+      <div id="adjBox" style="display:none">
+        <div class="adjRow">調整 <select id="adjSel"></select>
+          <button id="adjReset" style="background:#fff2;color:#fff">重設</button><button id="adjOne" style="background:#fff2;color:#fff">換這張照片</button></div>
+        <label class="adjRow">放大 <input type="range" id="adjZ" min="1" max="3" step="0.01" value="1"></label>
+        <label class="adjRow">左右 <input type="range" id="adjX" min="-1" max="1" step="0.01" value="0"></label>
+        <label class="adjRow">上下 <input type="range" id="adjY" min="-1" max="1" step="0.01" value="0"></label>
+        <small style="opacity:.7">調好後按「☁️ 上傳並顯示 QR Code」</small>
+      </div></div>
     <canvas id="preview" width="1200" height="1776"></canvas>
     <button id="print">🖨️ 列印（P）</button>
     <div class="row"><button id="save">💾 存成圖片</button><button id="saveGif">🎞️ 存成 GIF</button></div>
@@ -218,13 +228,17 @@ let clips=[],framesCache=null,guest=true,animTimer=null,gifCache=null,shots=[],b
 /* ---------- 共用小工具 ---------- */
 const dateStr=(sep='.')=>{const d=new Date();return d.getFullYear()+sep+String(d.getMonth()+1).padStart(2,'0')+sep+String(d.getDate()).padStart(2,'0')};
 const luma=h=>{const n=parseInt(h.slice(1),16);return .3*(n>>16)+.59*(n>>8&255)+.11*(n&255)};
-function cover(src,x,y,w,h){
+// a：管理模式的調整（z 放大倍數、x/y 位置 -1～1）
+function cover(src,x,y,w,h,a){
   const r=w/h;let sw=src.width,sh=sw/r;if(sh>src.height){sh=src.height;sw=sh*r}
+  const z=a&&a.z>1?a.z:1;sw/=z;sh/=z;
+  const sx=(src.width-sw)/2*(1+(a?a.x:0)),sy=(src.height-sh)/2*(1+(a?a.y:0));
   ctx.filter=$('bw').checked?'grayscale(1) contrast(1.1)':'none';ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
-  ctx.drawImage(src,(src.width-sw)/2,(src.height-sh)/2,sw,sh,x,y,w,h);ctx.filter='none';
+  ctx.drawImage(src,sx,sy,sw,sh,x,y,w,h);ctx.filter='none';
 }
+let shotAdj=[];
 function slot(i,x,y,w,h){
-  if(shots[i])return cover(shots[i],x,y,w,h);
+  if(shots[i])return cover(shots[i],x,y,w,h,shotAdj[i]);
   ctx.fillStyle='rgba(0,0,0,.18)';ctx.fillRect(x,y,w,h);
   ctx.fillStyle='rgba(255,255,255,.75)';ctx.font='bold 70px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
   ctx.fillText(i+1,x+w/2,y+h/2);ctx.textBaseline='alphabetic';
@@ -1268,16 +1282,48 @@ async function captureOne(i,n,secs){
 function retakeBtns(){
   const n=L[cur].n,have=shots.filter(Boolean).length;
   $('retakes').innerHTML=have&&!busy&&n>1?'單獨重拍：'+Array.from({length:n},(_,i)=>`<button data-i="${i}">第 ${i+1} 張</button>`).join(''):'';
+  if(typeof adjSync==='function')adjSync();
 }
 $('retakes').onclick=e=>{const b=e.target.closest('button');if(b)retakeOne(+b.dataset.i)};
+/* ---------- 管理模式：上傳照片代替現場拍，可以調整放大和位置 ---------- */
+let upTarget=null;
+$('upPhotos').onclick=()=>{if(busy)return;upTarget=null;$('upFile').click()};
+$('adjOne').onclick=()=>{if(busy)return;upTarget=+$('adjSel').value;$('upFile').click()};
+function loadPhoto(f){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>{
+  const k=Math.min(1,2400/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');
+  c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(im.src);res(c)};
+  im.onerror=()=>rej(new Error(f.name+' 打不開'));im.src=URL.createObjectURL(f)})}
+$('upFile').onchange=async e=>{
+  const fs=[...e.target.files].filter(f=>f.type.startsWith('image/'));e.target.value='';if(!fs.length)return;
+  const n=L[cur].n;
+  try{
+    if(upTarget!==null){shots[upTarget]=await loadPhoto(fs[0]);shotAdj[upTarget]={z:1,x:0,y:0};clips[upTarget]=null}
+    else{if(fs.length>=n||!shots.filter(Boolean).length){shots=[];clips=[];shotAdj=[]}
+      for(let i=0;i<Math.min(n,fs.length);i++){shots[i]=await loadPhoto(fs[i]);shotAdj[i]={z:1,x:0,y:0};clips[i]=null}}
+  }catch(err){$('cloudMsg').textContent=err.message}
+  lastVideo=null;framesCache=null;$('qrBox').style.display='none';
+  if(fs.length<n&&upTarget===null)$('cloudMsg').textContent=`已放入 ${Math.min(n,fs.length)} 張，這個樣式需要 ${n} 張`;
+  else $('cloudMsg').textContent='';
+  render();retakeBtns();adjSync();
+};
+function adjSync(){
+  const n=L[cur].n,has=shots.filter(Boolean).length;$('adjBox').style.display=has?'':'none';if(!has)return;
+  const sel=Math.min(+$('adjSel').value||0,n-1);
+  $('adjSel').innerHTML=Array.from({length:n},(_,i)=>`<option value="${i}">第 ${i+1} 張${shots[i]?'':'（空）'}</option>`).join('');$('adjSel').value=sel;
+  const a=shotAdj[sel]||{z:1,x:0,y:0};$('adjZ').value=a.z;$('adjX').value=a.x;$('adjY').value=a.y;
+}
+$('adjSel').onchange=adjSync;
+['adjZ','adjX','adjY'].forEach(id=>$(id).oninput=()=>{const i=+$('adjSel').value;if(!shots[i])return;
+  shotAdj[i]={z:+$('adjZ').value,x:+$('adjX').value,y:+$('adjY').value};framesCache=null;render()});
+$('adjReset').onclick=()=>{const i=+$('adjSel').value;shotAdj[i]={z:1,x:0,y:0};adjSync();framesCache=null;render()};
 async function retakeOne(i){
-  if(busy||!v.videoWidth)return;busy=true;retakesLeft=Infinity;retakeBtns();$('qrBox').style.display='none';$('go').style.display='none';
+  if(busy||!v.videoWidth)return;busy=true;shotAdj[i]=null;retakesLeft=Infinity;retakeBtns();$('qrBox').style.display='none';$('go').style.display='none';
   await captureOne(i,L[cur].n,3);
   $('go').style.display='';busy=false;retakeBtns();
   if(cfg().auto)upload();
 }
 async function shoot(){
-  if(busy||!v.videoWidth)return;busy=true;shots=[];clips=[];render();retakeBtns();$('qrBox').style.display='none';$('cloudMsg').textContent='';
+  if(busy||!v.videoWidth)return;busy=true;shots=[];clips=[];shotAdj=[];render();retakeBtns();$('qrBox').style.display='none';$('cloudMsg').textContent='';
   $('go').style.display='none';
   retakesLeft=guest?retakeMax():Infinity;
   if(guest&&$('introOn').checked)await showIntro();
