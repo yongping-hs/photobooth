@@ -1,4 +1,4 @@
-// 拍貼機 → Google 雲端硬碟 上傳程式（第 5 版：加上一次性票券；第 4 版：花絮影片統一放「全部花絮影片」）
+// 拍貼機 → Google 雲端硬碟 上傳程式（第 6 版：開始畫面樣式所有裝置共用；第 5 版：加上一次性票券；第 4 版：花絮影片統一放「全部花絮影片」）
 // 每拍一組，會在雲端硬碟「拍貼機照片」資料夾裡開一個小資料夾，設成「知道連結的人都能查看」，
 // QR Code 連到這個小資料夾，照片、動態 GIF、花絮影片上傳完就會陸續出現。
 
@@ -9,6 +9,18 @@ const TICKET_SHEET = '拍貼機票券';  // ← 票券清單（Google 試算表�
 function doPost(e) {
   try {
     const data = JSON.parse(e.postData.contents);
+    // 第 6 版：開始畫面要顯示哪些樣式（管理員設定，所有裝置共用；讀取不用密碼）
+    if (data.action === 'cfg_get') {
+      const v = PropertiesService.getScriptProperties().getProperty('show');
+      return reply({ ok: true, show: v ? JSON.parse(v) : null });
+    }
+    if (data.action === 'cfg_set') {
+      if (data.key !== KEY) return reply({ ok: false, error: '密碼不對' });
+      const show = (data.show || []).map(String).filter(x => /^[a-z0-9]{1,20}$/.test(x)).slice(0, 20);
+      PropertiesService.getScriptProperties().setProperty('show', JSON.stringify(show));
+      return reply({ ok: true });
+    }
+
     // 第 5 版：沒有密碼、但有票券碼的人，只能做票券允許的事
     if (data.key !== KEY) {
       if (data.ticket) return reply(ticketAction(data));

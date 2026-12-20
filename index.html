@@ -1093,7 +1093,8 @@ function holly(x,y){
 // 系統裡有的版型（管理模式都看得到）；開始畫面要給客人選哪幾款，在管理模式上方「開始畫面樣式」勾選
 const KEEP=['korea','xmas','brass','aura','y2k','paperw','paperk','mono','comic','twjp','sakutung'];
 const SHOW_DEFAULT=['korea','xmas','aura','y2k'];
-const shown=()=>{let a;try{a=JSON.parse(localStorage.getItem('pbShow2'))}catch(e){}a=(Array.isArray(a)?a:SHOW_DEFAULT).filter(k=>KEEP.includes(k));return a.length?a:SHOW_DEFAULT};
+// 先用雲端存的（管理員勾的，所有裝置共用），沒有才用這台電腦的
+const shown=()=>{let a;try{a=JSON.parse(localStorage.getItem('pbShowCloud'))||JSON.parse(localStorage.getItem('pbShow2'))}catch(e){}a=(Array.isArray(a)?a:SHOW_DEFAULT).filter(k=>KEEP.includes(k));return a.length?a:SHOW_DEFAULT};
 for(const k of Object.keys(L))if(!KEEP.includes(k))delete L[k];
 if(KEEP.length<2)$('layouts').style.display='none';
 if(!KEEP.some(k=>['strip','grid'].includes(k)))$('frame').closest('label').style.display='none';
@@ -1251,7 +1252,16 @@ $('printOn').onchange=()=>{store.set('pbPrintOn',printOn()?'1':'0');applyPrint()
 $('introOn').onchange=()=>store.set('pbIntro',$('introOn').checked?'1':'0');
 applyPrint();applyRetake();
 $('showTpls').insertAdjacentHTML('beforeend',KEEP.filter(k=>L[k]).map(k=>`<label><input type="checkbox" value="${k}"${shown().includes(k)?' checked':''}> ${L[k].name}${L[k].name==='聖誕節'?(k==='brass'?'（管樂）':'（紅）'):''}</label>`).join(' '));
-$('showTpls').onchange=()=>{const a=[...$('showTpls').querySelectorAll('input:checked')].map(i=>i.value);store.set('pbShow2',JSON.stringify(a))};
+$('showTpls').onchange=async()=>{const a=[...$('showTpls').querySelectorAll('input:checked')].map(i=>i.value);store.set('pbShow2',JSON.stringify(a));store.set('pbShowCloud',JSON.stringify(a));
+  const c=cfg();if(!c.url||!c.key)return;$('cloudMsg').textContent='同步樣式到所有裝置…';
+  try{const j=await post(c,{action:'cfg_set',show:a});$('cloudMsg').textContent=j.ok?'✅ 已同步：其他裝置重新整理後就是這幾款':'同步失敗：'+(j.error||'雲端程式要更新到第 6 版')}catch(e){$('cloudMsg').textContent='同步失敗：'+e.message}};
+// 讀雲端的開始畫面樣式（不用密碼）
+async function loadSharedShow(){
+  try{const j=await (await fetch(CLOUD_PUBLIC_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'cfg_get'})})).json();
+    if(j.ok&&Array.isArray(j.show)&&j.show.length){const before=shown().join();store.set('pbShowCloud',JSON.stringify(j.show));
+      $('showTpls').querySelectorAll('input').forEach(i=>i.checked=j.show.includes(i.value));
+      if(shown().join()!==before){if($('welcomeScr').classList.contains('show'))buildDecks();if($('startScr').classList.contains('show'))buildTpls()}}}catch(e){}
+}
 let retakesLeft=Infinity,introDone=null;
 function showIntro(){
   const m=retakeMax();
@@ -1649,7 +1659,7 @@ async function unlock(code,E){E=E||CLOUD_ENC;
   const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(E.i)},key,b64(E.c));
   return JSON.parse(new TextDecoder().decode(plain));
 }
-function enterApp(){$('loginScr').classList.add('hide');
+function enterApp(){$('loginScr').classList.add('hide');loadSharedShow();
   if(selfMode){document.body.classList.add('selfMode');applyPrint();startCam('front')}fontsReady.then(()=>{deckBuilt=false;showWelcome()})}
 $('loginForm').onsubmit=async e=>{
   e.preventDefault();const code=$('loginCode').value.trim();if(!code)return;
