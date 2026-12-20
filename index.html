@@ -1554,15 +1554,35 @@ $('tkMake').onclick=async()=>{
   let j;try{j=await post(c,{action:'tickets_make',n})}catch(e){w.document.body.innerHTML='<p style="font:20px sans-serif;padding:30px">連不上雲端：'+e.message+'</p>';return}
   if(!j.ok){w.document.body.innerHTML='<p style="font:20px sans-serif;padding:30px">產生失敗：'+(j.error||'')+(j.error&&j.error.includes('不支援')?'':'<br>（如果雲端程式還沒更新到第 5 版，請先更新）')+'</p>';return}
   const base=location.origin+location.pathname,box=document.createElement('div');box.style.cssText='position:fixed;left:-9999px';document.body.appendChild(box);
-  const cards=j.codes.map(code=>{box.innerHTML='';new QRCode(box,{text:base+'?t='+code,width:220,height:220,correctLevel:QRCode.CorrectLevel.M});
-    const cv=box.querySelector('canvas');return `<div class="card"><div class="t">YONGPING PHOTO BOOTH</div><img src="${cv.toDataURL()}"><div class="c">${code}</div><div class="s">拍貼券・限拍一組<br>手機掃描 QR Code，或到拍貼機輸入代碼</div></div>`}).join('');
+  const cards=j.codes.map(code=>{box.innerHTML='';new QRCode(box,{text:base+'?t='+code,width:256,height:256,colorDark:'#161412',colorLight:'#f1ece2',correctLevel:QRCode.CorrectLevel.M});
+    const cv=box.querySelector('canvas');
+    return `<div class="tk"><div class="main"><div class="top"><span>YONGPING</span><span>ADMIT ONE</span></div>
+      <div class="ttl">PHOTO <em>BOOTH</em></div>
+      <div class="sub">拍貼券・限拍一組</div>
+      <div class="how">手機掃右邊 QR Code，或到拍貼機輸入下面的代碼</div>
+      <div class="code">${code}</div></div>
+      <div class="perf"></div>
+      <div class="stub"><img src="${cv.toDataURL()}" alt=""><div class="scan">掃描開始拍</div></div></div>`}).join('');
   box.remove();
-  w.document.open();w.document.write(`<!doctype html><meta charset="utf-8"><title>拍貼票券 ${j.codes.length} 張</title><style>
-body{margin:0;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;color:#2b2320}.bar{padding:14px 20px;background:#f6efe6;font-size:15px}.bar button{font:inherit;padding:8px 16px;margin-right:10px}
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:0;padding:8mm}.card{border:1px dashed #bbb;padding:5mm;text-align:center;break-inside:avoid}
-.card img{width:34mm;height:34mm}.t{font-weight:800;letter-spacing:.12em;font-size:11px;margin-bottom:2mm}.c{font:700 22px/1.2 Menlo,monospace;letter-spacing:.08em;margin-top:2mm}.s{font-size:10px;color:#666;margin-top:1mm;line-height:1.4}
-@media print{.bar{display:none}.grid{padding:0}@page{size:A4;margin:10mm}}</style>
-<div class="bar"><button onclick="print()">🖨️ 列印票券</button>共 ${j.codes.length} 張${j.sheetUrl?`・<a href="${j.sheetUrl}" target="_blank">打開票券清單（Google 試算表）</a>`:''}</div><div class="grid">${cards}</div>`);w.document.close();
+  w.document.open();w.document.write(`<!doctype html><meta charset="utf-8"><title>拍貼票券 ${j.codes.length} 張</title>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Noto+Sans+TC:wght@500;700&display=swap" rel="stylesheet"><style>
+*{box-sizing:border-box}body{margin:0;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;color:#161412;background:#ddd6ca}
+.bar{position:sticky;top:0;z-index:2;padding:12px 20px;background:#161412;color:#efe8dc;font-size:15px}.bar button{font:inherit;font-weight:700;padding:8px 18px;margin-right:12px;border:0;border-radius:999px;background:#d63a2b;color:#fff;cursor:pointer}.bar a{color:#f3b3a8}
+.sheet{width:210mm;margin:16px auto;background:#fff;padding:10mm;display:grid;grid-template-columns:repeat(2,95mm);grid-auto-rows:55mm;gap:0}
+.tk{position:relative;display:flex;background:#f1ece2;border:.2mm dashed #b8ae9f;overflow:hidden;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.main{flex:1;padding:4.5mm 4mm 4mm 5mm;display:flex;flex-direction:column;border-left:2.4mm solid #d63a2b}
+.top{display:flex;justify-content:space-between;font:700 7pt/1 "Noto Sans TC",sans-serif;letter-spacing:.18em;border-top:.5mm solid #161412;padding-top:1.4mm}
+.ttl{font:400 25pt/0.95 Anton,"Arial Narrow",sans-serif;text-transform:uppercase;margin-top:2.4mm;letter-spacing:.005em}.ttl em{font-style:normal;color:#d63a2b}
+.sub{font-size:8.5pt;font-weight:700;margin-top:1.6mm}.how{font-size:6.5pt;color:#6b6157;margin-top:1.2mm;line-height:1.4}
+.code{margin-top:auto;font:400 17pt/1 Anton,"Arial Narrow",sans-serif;letter-spacing:.12em;color:#d63a2b}
+.perf{position:relative;width:0;border-left:.5mm dashed #161412;margin:3mm 0}
+.perf:before,.perf:after{content:"";position:absolute;left:-2.6mm;width:4.6mm;height:4.6mm;border-radius:50%;background:#fff}.perf:before{top:-5.4mm}.perf:after{bottom:-5.4mm}
+.stub{width:31mm;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.4mm}
+.stub img{width:24mm;height:24mm;display:block}.scan{font-size:7pt;font-weight:700;letter-spacing:.12em}
+@media print{body{background:#fff}.bar{display:none}.sheet{margin:0;padding:0;width:auto}@page{size:A4;margin:10mm}}
+</style>
+<div class="bar"><button onclick="print()">🖨️ 列印票券</button>共 ${j.codes.length} 張（A4 一頁 10 張，沿虛線剪開）${j.sheetUrl?`・<a href="${j.sheetUrl}" target="_blank">打開票券清單（Google 試算表）</a>`:''}</div>
+<div class="sheet">${cards}</div>`);w.document.close();
   if(j.sheetUrl)store.set('pbTicketSheet',j.sheetUrl);
 };
 /* ---------- 登入碼：雲端網址與密碼用登入碼加密，輸入正確才解開 ---------- */
