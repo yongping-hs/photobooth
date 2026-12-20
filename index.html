@@ -72,6 +72,14 @@ dialog .row{margin-top:16px}#cfgSave{background:var(--pink);color:#1b1420}#cfgCa
 #loginCode{font:inherit;font-size:22px;padding:12px 16px;border-radius:12px;border:2px solid #d9c8b4;background:#fff;color:#3a2a2a;width:min(280px,80vw);text-align:center;letter-spacing:.1em}
 #loginGo{font:inherit;font-size:20px;font-weight:800;padding:12px 26px;border-radius:12px;border:0;background:var(--pink);color:#1b1420;cursor:pointer}
 #loginErr{color:#c8102e;min-height:1.5em;margin:0}
+#scanBtn{font:inherit;font-size:18px;font-weight:700;padding:12px 22px;border-radius:999px;border:2px solid #d9c8b4;background:#fff;color:#3a2a2a;cursor:pointer}
+#scanBox{display:none;position:relative;flex-direction:column;align-items:center;gap:10px}#scanBox.show{display:flex}
+#scanWrap{position:relative;width:min(380px,80vw,52vh);height:min(380px,80vw,52vh);border-radius:20px;overflow:hidden;background:#000}
+#scanV{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}#scanV.back{transform:none}
+.scanFrame{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 0 36px rgba(0,0,0,.35)}
+body.scanning #loginScr h2,body.scanning #loginForm{display:none}
+#scanBox p{margin:0;color:#6b5a4c}#scanStop{font:inherit;padding:8px 20px;border-radius:999px;border:0;background:#e9dccb;cursor:pointer}
+#ticketEnd button{margin-top:18px;font:inherit;font-size:18px;font-weight:700;padding:12px 26px;border-radius:999px;border:0;background:var(--pink);color:#1b1420;cursor:pointer}
 body.shooting aside,body.shooting header{display:none}body.shooting main{grid-template-columns:1fr}
 body.shooting{background:var(--deco,none),linear-gradient(160deg,#fdf8f1,#f3e9da)}body.shooting main{min-height:100vh;min-height:100dvh;align-content:center;padding-block:16px}body.shooting #stageWrap{align-items:center}body.shooting #stage{box-shadow:0 14px 40px rgba(90,60,30,.25)}
 #welcomeScr{position:fixed;inset:0;z-index:55;background:var(--deco,none),linear-gradient(160deg,#fdf8f1,#f3e9da);color:#3a2a2a;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;cursor:pointer}
@@ -194,9 +202,11 @@ body.selfMode #adminBtn,body.selfMode header{display:none!important}
   <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="cfgAuto" checked style="width:auto"> 拍完自動上傳</label>
   <div class="row"><button id="cfgCancel">取消</button><button id="cfgSave">儲存</button></div>
 </dialog>
-<div id="ticketEnd"><div><div style="font-size:64px">🎉</div><h2>謝謝光臨！</h2><p>這張票券已經用完了<br>記得掃 QR Code 把照片帶走</p></div></div>
+<div id="ticketEnd"><div><div style="font-size:64px">🎉</div><h2>謝謝光臨！</h2><p>這張票券已經用完了<br>記得掃 QR Code 把照片帶走</p><button id="nextTk" type="button">下一位 ▶</button></div></div>
 <div id="loginScr"><h2>🔒 請輸入登入碼</h2>
   <form id="loginForm" autocomplete="off"><input id="loginCode" type="password" inputmode="text" placeholder="登入碼" aria-label="登入碼" autofocus><button id="loginGo" type="submit">進入</button></form>
+  <button id="scanBtn" type="button">📷 掃描票券 QR Code</button>
+  <div id="scanBox"><div id="scanWrap"><video id="scanV" playsinline muted></video><div class="scanFrame"></div></div><p>把票券右邊的 QR Code 對準框框</p><button id="scanStop" type="button">取消</button></div>
   <p id="loginErr"></p></div>
 <div id="welcomeScr">
   <div class="wTop"><div class="wDeck" id="wDeckL"></div>
@@ -1554,37 +1564,80 @@ $('tkMake').onclick=async()=>{
   let j;try{j=await post(c,{action:'tickets_make',n})}catch(e){w.document.body.innerHTML='<p style="font:20px sans-serif;padding:30px">連不上雲端：'+e.message+'</p>';return}
   if(!j.ok){w.document.body.innerHTML='<p style="font:20px sans-serif;padding:30px">產生失敗：'+(j.error||'')+(j.error&&j.error.includes('不支援')?'':'<br>（如果雲端程式還沒更新到第 5 版，請先更新）')+'</p>';return}
   const base=location.origin+location.pathname,box=document.createElement('div');box.style.cssText='position:fixed;left:-9999px';document.body.appendChild(box);
+  await fontsReady;
   const cards=j.codes.map(code=>{box.innerHTML='';new QRCode(box,{text:base+'?t='+code,width:256,height:256,colorDark:'#161412',colorLight:'#f1ece2',correctLevel:QRCode.CorrectLevel.M});
-    const cv=box.querySelector('canvas');
-    return `<div class="tk"><div class="main"><div class="top"><span>YONGPING</span><span>ADMIT ONE</span></div>
-      <div class="ttl">PHOTO <em>BOOTH</em></div>
-      <div class="sub">拍貼券・限拍一組</div>
-      <div class="how">手機掃右邊 QR Code，或到拍貼機輸入下面的代碼</div>
-      <div class="code">${code}</div></div>
-      <div class="perf"></div>
-      <div class="stub"><img src="${cv.toDataURL()}" alt=""><div class="scan">掃描開始拍</div></div></div>`}).join('');
+    const url=ticketPNG(code,box.querySelector('canvas'));
+    return `<figure class="tk"><img src="${url}" alt="${code}"><a class="dl" href="${url}" download="拍貼票券-${code}.png">⬇ 下載這張</a></figure>`}).join('');
   box.remove();
   w.document.open();w.document.write(`<!doctype html><meta charset="utf-8"><title>拍貼票券 ${j.codes.length} 張</title>
-<link href="https://fonts.googleapis.com/css2?family=Anton&family=Noto+Sans+TC:wght@500;700&display=swap" rel="stylesheet"><style>
-*{box-sizing:border-box}body{margin:0;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;color:#161412;background:#ddd6ca}
-.bar{position:sticky;top:0;z-index:2;padding:12px 20px;background:#161412;color:#efe8dc;font-size:15px}.bar button{font:inherit;font-weight:700;padding:8px 18px;margin-right:12px;border:0;border-radius:999px;background:#d63a2b;color:#fff;cursor:pointer}.bar a{color:#f3b3a8}
-.sheet{width:210mm;margin:16px auto;background:#fff;padding:10mm;display:grid;grid-template-columns:repeat(2,95mm);grid-auto-rows:55mm;gap:0}
-.tk{position:relative;display:flex;background:#f1ece2;border:.2mm dashed #b8ae9f;overflow:hidden;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.main{flex:1;padding:4.5mm 4mm 4mm 5mm;display:flex;flex-direction:column;border-left:2.4mm solid #d63a2b}
-.top{display:flex;justify-content:space-between;font:700 7pt/1 "Noto Sans TC",sans-serif;letter-spacing:.18em;border-top:.5mm solid #161412;padding-top:1.4mm}
-.ttl{font:400 25pt/0.95 Anton,"Arial Narrow",sans-serif;text-transform:uppercase;margin-top:2.4mm;letter-spacing:.005em}.ttl em{font-style:normal;color:#d63a2b}
-.sub{font-size:8.5pt;font-weight:700;margin-top:1.6mm}.how{font-size:6.5pt;color:#6b6157;margin-top:1.2mm;line-height:1.4}
-.code{margin-top:auto;font:400 17pt/1 Anton,"Arial Narrow",sans-serif;letter-spacing:.12em;color:#d63a2b}
-.perf{position:relative;width:0;border-left:.5mm dashed #161412;margin:3mm 0}
-.perf:before,.perf:after{content:"";position:absolute;left:-2.6mm;width:4.6mm;height:4.6mm;border-radius:50%;background:#fff}.perf:before{top:-5.4mm}.perf:after{bottom:-5.4mm}
-.stub{width:31mm;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.4mm}
-.stub img{width:24mm;height:24mm;display:block}.scan{font-size:7pt;font-weight:700;letter-spacing:.12em}
-@media print{body{background:#fff}.bar{display:none}.sheet{margin:0;padding:0;width:auto}@page{size:A4;margin:10mm}}
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:"PingFang TC","Microsoft JhengHei",sans-serif;color:#161412;background:#ddd6ca}
+.bar{position:sticky;top:0;z-index:2;padding:12px 20px;background:#161412;color:#efe8dc;font-size:15px}.bar button{font:inherit;font-weight:700;padding:8px 18px;margin-right:10px;border:0;border-radius:999px;background:#d63a2b;color:#fff;cursor:pointer}.bar button.alt{background:#efe8dc;color:#161412}.bar a{color:#f3b3a8}
+.sheet{width:210mm;margin:16px auto;background:#fff;padding:10mm;display:grid;grid-template-columns:repeat(2,95mm);grid-auto-rows:55mm}
+.tk{position:relative;margin:0;outline:.2mm dashed #b8ae9f;break-inside:avoid}.tk img{width:95mm;height:55mm;display:block}
+.dl{position:absolute;right:2mm;bottom:2mm;font-size:12px;background:#161412;color:#fff;padding:3px 8px;border-radius:999px;text-decoration:none;opacity:.85}
+@media print{body{background:#fff}.bar,.dl{display:none}.sheet{margin:0;padding:0;width:auto}@page{size:A4;margin:10mm}}
 </style>
-<div class="bar"><button onclick="print()">🖨️ 列印票券</button>共 ${j.codes.length} 張（A4 一頁 10 張，沿虛線剪開）${j.sheetUrl?`・<a href="${j.sheetUrl}" target="_blank">打開票券清單（Google 試算表）</a>`:''}</div>
+<div class="bar"><button onclick="print()">🖨️ 列印票券</button><button class="alt" onclick="(async()=>{for(const a of document.querySelectorAll('a.dl')){a.click();await new Promise(r=>setTimeout(r,350))}})()">⬇ 全部下載 PNG</button>共 ${j.codes.length} 張（A4 一頁 10 張，沿虛線剪開）${j.sheetUrl?`・<a href="${j.sheetUrl}" target="_blank">票券清單（Google 試算表）</a>`:''}</div>
 <div class="sheet">${cards}</div>`);w.document.close();
   if(j.sheetUrl)store.set('pbTicketSheet',j.sheetUrl);
 };
+/* ---------- 登入畫面掃描票券（用 BarcodeDetector，沒有就載入 jsQR） ---------- */
+let scanOn=false,scanStream=null,jsQR=null;
+async function decodeFrame(vid,cv){
+  if('BarcodeDetector' in window){try{const d=window._bd||(window._bd=new BarcodeDetector({formats:['qr_code']}));const r=await d.detect(vid);if(r.length)return r[0].rawValue}catch(e){}}
+  if(jsQR===false)return null;
+  if(!jsQR){try{jsQR=(await import('https://cdn.jsdelivr.net/npm/jsqr@1.4.0/+esm')).default}catch(e){jsQR=false;$('loginErr').textContent='掃描功能載入失敗，請直接輸入票券代碼';return null}}
+  const w=cv.width=Math.min(640,vid.videoWidth),h=cv.height=Math.round(vid.videoHeight*w/vid.videoWidth);if(!w||!h)return null;
+  const g=cv.getContext('2d',{willReadFrequently:true});g.drawImage(vid,0,0,w,h);const r=jsQR(g.getImageData(0,0,w,h).data,w,h);return r&&r.data;
+}
+async function startScan(){
+  $('loginErr').textContent='';$('scanBox').classList.add('show');$('scanBtn').style.display='none';document.body.classList.add('scanning');scanOn=true;
+  const sv=$('scanV');
+  // 有開著的相機就直接用；沒有就開後鏡頭（手機）或預設鏡頭（電腦）
+  if(stream&&stream.active){sv.srcObject=stream;sv.classList.toggle('back',!v.classList.contains('mirror'))}
+  else{try{scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});sv.srcObject=scanStream;sv.classList.add('back')}
+    catch(e){$('loginErr').textContent='開不了相機：'+e.message;stopScan();return}}
+  try{await sv.play()}catch(e){}
+  const cv=document.createElement('canvas');
+  while(scanOn){
+    const txt=await decodeFrame(sv,cv);
+    if(txt){let code=txt;try{code=new URL(txt).searchParams.get('t')||txt}catch(e){}
+      if(normTicket(code)){stopScan();$('loginCode').value=code;$('loginForm').requestSubmit();return}
+      $('loginErr').textContent='這不是拍貼票券的 QR Code'}
+    await new Promise(r=>setTimeout(r,250));
+  }
+}
+function stopScan(){scanOn=false;document.body.classList.remove('scanning');$('scanBox').classList.remove('show');$('scanBtn').style.display='';$('scanV').srcObject=null;if(scanStream){scanStream.getTracks().forEach(t=>t.stop());scanStream=null}}
+$('scanBtn').onclick=startScan;$('scanStop').onclick=stopScan;
+$('nextTk').onclick=()=>location.replace(location.pathname);
+
+/* ---------- 票券圖：每張畫成一張 PNG（95×55mm，300dpi） ---------- */
+function ticketPNG(code,qr){
+  const mm=300/25.4,TW=Math.round(95*mm),TH=Math.round(55*mm),c=document.createElement('canvas');c.width=TW;c.height=TH;const g=c.getContext('2d');
+  const RED='#d63a2b',INK='#161412',X=v=>v*mm;
+  g.fillStyle='#f1ece2';g.fillRect(0,0,TW,TH);
+  g.fillStyle=RED;g.fillRect(0,0,X(2.4),TH);
+  const stubW=X(31),px=TW-stubW;
+  // 主票
+  const L0=X(7.4),R0=px-X(4);
+  g.fillStyle=INK;g.fillRect(L0,X(4.5),R0-L0,X(.5));
+  g.font=`700 ${X(2.5)}px "Noto Sans TC",sans-serif`;g.textBaseline='top';g.letterSpacing=X(.45)+'px';
+  g.textAlign='left';g.fillText('YONGPING',L0,X(6.3));g.textAlign='right';g.fillText('ADMIT ONE',R0,X(6.3));
+  g.letterSpacing='0px';g.textAlign='left';g.font=`400 ${X(9.6)}px Anton,"Arial Narrow",sans-serif`;
+  g.fillStyle=INK;g.fillText('PHOTO ',L0,X(10.2));const pw=g.measureText('PHOTO ').width;g.fillStyle=RED;g.fillText('BOOTH',L0+pw,X(10.2));
+  g.fillStyle=INK;g.font=`700 ${X(3)}px "Noto Sans TC",sans-serif`;g.fillText('拍貼券・限拍一組',L0,X(22.6));
+  g.fillStyle='#6b6157';g.font=`500 ${X(2.3)}px "Noto Sans TC",sans-serif`;g.fillText('手機掃右邊 QR Code，或到拍貼機輸入下面的代碼',L0,X(27.2));
+  g.fillStyle=RED;g.font=`400 ${X(6.4)}px Anton,"Arial Narrow",sans-serif`;g.letterSpacing=X(.8)+'px';g.textBaseline='alphabetic';g.fillText(code,L0,TH-X(4.5));g.letterSpacing='0px';
+  // 撕線與缺口
+  g.strokeStyle=INK;g.lineWidth=X(.5);g.setLineDash([X(1.6),X(1.2)]);g.beginPath();g.moveTo(px,X(3));g.lineTo(px,TH-X(3));g.stroke();g.setLineDash([]);
+  g.save();g.globalCompositeOperation='destination-out';for(const y of[0,TH]){g.beginPath();g.arc(px,y,X(2.4),0,7);g.fill()}g.restore();
+  // 存根
+  const qs=X(24);g.imageSmoothingEnabled=false;g.drawImage(qr,px+(stubW-qs)/2,TH/2-qs/2-X(2.2),qs,qs);
+  g.fillStyle=INK;g.textAlign='center';g.textBaseline='top';g.font=`700 ${X(2.4)}px "Noto Sans TC",sans-serif`;g.letterSpacing=X(.3)+'px';g.fillText('掃描開始拍',px+stubW/2,TH/2+qs/2-X(.6));
+  return c.toDataURL('image/png');
+}
+
 /* ---------- 登入碼：雲端網址與密碼用登入碼加密，輸入正確才解開 ---------- */
 const CLOUD_ENC={"s":"TuYhUCpxrmhDhGvcNoWlpw==","i":"4rHf5pslqh90ANyx","c":"VBjfHuP5Cfz2D5UnLtizun29NyTKT717p15htuVbEsEFV7SaMLJIvYMIk2dAB4dV4t2JU9Xzk7s8sDYXvLXcSmyTRIE3ol9fwcUaGa/p+ET+g1sND6yb5Fp1HN8lt5zNDjVYvfFMG+oIhPALPxz8nikX/8Bkhpbk8nurF3yooCHLSipxexEzzq0qmZgM3WIUSBDMqgQIxj0hqie00g=="};
 // 自拍模式（登入碼 yp2026）：只能拍、不能印、不能進管理模式，用前鏡頭自拍
