@@ -6,7 +6,7 @@
 <title>拍貼機</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Zen+Maru+Gothic:wght@700;900&family=Noto+Serif+TC:wght@900&family=Gaegu:wght@700&family=Mountains+of+Christmas:wght@700&family=Noto+Sans+TC:wght@400;700;900&family=Cormorant+Garamond:ital,wght@1,600&family=Rubik+Bubbles&family=Anton&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Zen+Maru+Gothic:wght@700;900&family=Noto+Serif+TC:wght@900&family=Gaegu:wght@700&family=Mountains+of+Christmas:wght@700&family=Noto+Sans+TC:wght@400;700;900&family=Cormorant+Garamond:ital,wght@0,500;1,600&family=Rubik+Bubbles&family=Anton&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#1b1420;--ink:#fff;--pink:#ff8fb1;--mint:#7fe0c4}
 *{box-sizing:border-box}
@@ -312,6 +312,38 @@ function cLogo(str,x,y,maxW,size){
   ctx.lineWidth=12;ctx.strokeStyle=INK;ctx.strokeText(str,x,y);ctx.fillStyle='#fff';ctx.fillText(str,x,y);
   ctx.lineWidth=4;ctx.strokeStyle='#ffb3c6';ctx.globalAlpha=.0;ctx.restore();
 }
+/* ---------- 紙紋田字格：手工紙質感（程式產生、快取起來） ---------- */
+const paperCache={};
+function paperTex(base,dark){
+  const key=base+dark;if(paperCache[key])return paperCache[key];
+  const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
+  g.fillStyle=base;g.fillRect(0,0,W,H);
+  let sd=7;const r=()=>(sd=(sd*16807)%2147483647)/2147483647;
+  // 大片皺褶：淡淡的亮暗斑
+  for(let i=0;i<1400;i++){const x=r()*W,y=r()*H,rad=14+r()*46,lt=r()<.5;
+    g.save();g.translate(x,y);g.rotate(r()*Math.PI);g.scale(1,.25+r()*.45);
+    const gr=g.createRadialGradient(0,0,0,0,0,rad);
+    gr.addColorStop(0,lt?(dark?'rgba(255,255,255,.03)':'rgba(255,255,255,.13)'):(dark?'rgba(0,0,0,.12)':'rgba(110,104,95,.035)'));gr.addColorStop(1,'rgba(0,0,0,0)');
+    g.fillStyle=gr;g.fillRect(-rad,-rad,rad*2,rad*2);g.restore()}
+  // 細纖維
+  g.lineWidth=1;for(let i=0;i<900;i++){const x=r()*W,y=r()*H,a=r()*Math.PI,l=6+r()*22;
+    g.strokeStyle=dark?`rgba(255,255,255,${.03+r()*.05})`:`rgba(110,105,95,${.04+r()*.06})`;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+Math.cos(a+.6)*l*.5,y+Math.sin(a+.6)*l*.5,x+Math.cos(a)*l,y+Math.sin(a)*l);g.stroke()}
+  // 顆粒
+  const im=g.getImageData(0,0,W,H),d=im.data;
+  for(let i=0;i<d.length;i+=4){const n=(r()-.5)*(dark?18:16);d[i]+=n;d[i+1]+=n;d[i+2]+=n}
+  g.putImageData(im,0,0);
+  return paperCache[key]=c;
+}
+function paperGrid(base,dark,ink){
+  ctx.drawImage(paperTex(base,dark),0,0);
+  const w=500,h=713,x0=80,y0=110,gap=40;
+  for(let i=0;i<4;i++){const x=x0+(i%2)*(w+gap),y=y0+Math.floor(i/2)*(h+gap);
+    ctx.save();ctx.shadowColor=dark?'rgba(0,0,0,.45)':'rgba(60,50,40,.18)';ctx.shadowBlur=10;ctx.shadowOffsetY=3;ctx.fillStyle=dark?'#111':'#fff';ctx.fillRect(x,y,w,h);ctx.restore();
+    framed(i,'rect',x,y,w,h,0)}
+  const cap=$('caption').value;
+  ctx.save();ctx.font=fitFont(cap,700,40,s=>`500 ${s}px "Cormorant Garamond",Georgia,serif`);ctx.fillStyle=ink;ctx.textAlign='center';ctx.letterSpacing='12px';ctx.fillText(cap,W/2+6,1668);
+  ctx.font='500 28px "Cormorant Garamond",Georgia,serif';ctx.letterSpacing='6px';ctx.globalAlpha=.75;ctx.fillText(dateStr('.'),W/2+3,1712);ctx.restore();
+}
 const L={
  strip:{name:'經典四格',sub:'人生四格',n:4,cap:'SMILE!',two:true,draw(){
    const fc=$('frame').value,ink=luma(fc)<140?'#fff':'#2a1a2a';
@@ -559,6 +591,8 @@ const L={
    }
    cutLine('#6b4fc455');
  }},
+ paperw:{name:'紙紋白',sub:'2×2',n:4,cap:'YONGPING',draw(){paperGrid('#eeedea',false,'#5d5852')}},
+ paperk:{name:'紙紋黑',sub:'2×2',n:4,cap:'YONGPING',draw(){paperGrid('#262422',true,'#e9e3d8')}},
  xmas:{name:'聖誕節',sub:'限定版',n:4,cap:'Merry Christmas',two:true,draw(){
    ctx.fillStyle='#a8122a';ctx.fillRect(0,0,W,H);
    seed=11;ctx.fillStyle='rgba(255,255,255,.85)';
@@ -1033,7 +1067,7 @@ function holly(x,y){
 
 /* ---------- 版型選單 ---------- */
 // 系統裡有的版型（管理模式都看得到）；開始畫面要給客人選哪幾款，在管理模式上方「開始畫面樣式」勾選
-const KEEP=['korea','xmas','brass','aura','y2k','mono','comic','twjp','sakutung'];
+const KEEP=['korea','xmas','brass','aura','y2k','paperw','paperk','mono','comic','twjp','sakutung'];
 const SHOW_DEFAULT=['korea','xmas','aura','y2k'];
 const shown=()=>{let a;try{a=JSON.parse(localStorage.getItem('pbShow2'))}catch(e){}a=(Array.isArray(a)?a:SHOW_DEFAULT).filter(k=>KEEP.includes(k));return a.length?a:SHOW_DEFAULT};
 for(const k of Object.keys(L))if(!KEEP.includes(k))delete L[k];
@@ -1049,7 +1083,7 @@ function pick(k){
   render();fitStage();retakeBtns();
 }
 const render=()=>{gifCache=null;framesCache=null;L[cur].draw()};
-const ASPECT={strip:540/390,grid:538/730,film:460/396,xmas:508/372,korea:500/316};
+const ASPECT={strip:540/390,grid:538/730,film:460/396,xmas:508/372,korea:500/316,paperw:500/713,paperk:500/713};
 const ar=()=>ASPECT[cur]||500/360;
 function fitStage(){
   const st=$('stage'),wrap=$('stageWrap'),a=ar();
